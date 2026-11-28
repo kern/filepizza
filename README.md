@@ -57,7 +57,16 @@ $ ./dist/filepizza receive https://file.pizza/download/abcd1234
 - `--server <url>` picks the FilePizza server (default `https://file.pizza`, or `$FILEPIZZA_SERVER`), so it works with a [self-hosted](#self-hosting) one.
 - `--password <text>` protects a share, or answers its prompt. Set `$FILEPIZZA_PASSWORD` instead where you can: command line arguments are visible to other users of the machine.
 
+The Docker image includes it as well, at `/usr/local/bin/filepizza`: `docker exec <container> filepizza send --server http://localhost:3000 file` (inside the container, the server is on port 3000).
+
 Like the website, it needs the sender to stay online while the transfer runs, and the files go directly between the two machines. The executable is built for the machine that builds it, because its WebRTC library ships a native addon for each platform. During development, `pnpm cli send ...` runs it without compiling.
+
+### Security notes
+
+- A share link is the only secret: anyone who has it can download, unless a password is set. The short code is 8 characters of `a-z0-9` and the long link four words from a list of 98, so about 2.8 trillion and 92 million possibilities. If you run an instance, rate limit lookups (`/download/*`, `/api/channel/*`) and `/api/ice` and `/api/create` at your reverse proxy or CDN, so links can't be guessed by brute force and credentials and channels can't be created in bulk.
+- Passwords are checked by the uploader and are not rate limited per downloader. Use a long one if the link may be seen by others.
+- The client treats what the sender says as untrusted: it saves files only inside the download folder (not through links that lead out of it, and never overwriting without `--force`), refuses names with control characters, and shows nothing from the sender unescaped in your terminal. It does trust the sender for how much data arrives, as a browser download does; it refuses an offer larger than the free disk space.
+- `send` shares exactly the files and folders you name (links inside a folder are skipped). Anyone with the link gets them until you stop it.
 
 ## Stack
 

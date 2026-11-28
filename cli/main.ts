@@ -12,6 +12,7 @@ import { receiveFiles } from './receive'
 import { serveFiles } from './send'
 import type { SendEvent } from './send'
 import { createTerminal, percent } from './terminal'
+import { printable } from './untrusted'
 import type { UploaderPeer } from '../src/protocol/uploader'
 import type { DownloadTransport } from '../src/types'
 
@@ -316,10 +317,11 @@ try {
   process.exit(await run(process.argv.slice(2)))
 } catch (error) {
   process.stdout.write('\r\x1b[K')
+  // Messages can quote what the other side sent.
   if (error instanceof UsageError) {
-    process.stderr.write(`${error.message}\n`)
+    process.stderr.write(`${printable(error.message)}\n`)
     process.exit(2)
   }
-  process.stderr.write(`${(error as Error).message}\n`)
+  process.stderr.write(`${printable((error as Error).message)}\n`)
   process.exit(1)
 }

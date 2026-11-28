@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect } from './fixtures'
 import { createBrowserContexts, selectFile, startUpload } from './helpers'
@@ -9,11 +9,26 @@ import { createBrowserContexts, selectFile, startUpload } from './helpers'
 const hasBun = spawnSync('bun', ['--version']).status === 0
 const SERVER = 'http://localhost:3000'
 
-function runCli(args: string[], env: Record<string, string> = {}) {
-  const child = spawn('bun', ['cli/main.ts', ...args], {
+// What `pnpm build:cli` writes; CI builds it before the e2e tests.
+const BINARY = join(
+  process.cwd(),
+  'dist',
+  process.platform === 'win32' ? 'filepizza.exe' : 'filepizza',
+)
+const hasBinary = existsSync(BINARY)
+
+function runCli(
+  args: string[],
+  env: Record<string, string> = {},
+  { compiled = false } = {},
+) {
+  const options = {
     env: { ...process.env, ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+    stdio: ['ignore', 'pipe', 'pipe'] as ['ignore', 'pipe', 'pipe'],
+  }
+  const child = compiled
+    ? spawn(BINARY, args, options)
+    : spawn('bun', ['cli/main.ts', ...args], options)
   let stdout = ''
   let stderr = ''
   child.stdout.on('data', (chunk) => (stdout += chunk))
@@ -43,12 +58,8 @@ function runCli(args: string[], env: Record<string, string> = {}) {
 
 const SHARE_LINK = /http:\/\/localhost:3000\/download\/[a-z0-9]+/
 
-test.describe('command line client', () => {
+test.describe('command line client with a browser', () => {
   test.skip(!hasBun, 'Bun is not installed')
-  test.skip(
-    ({ browserName }) => browserName !== 'chromium',
-    'The client does not depend on the browser engine',
-  )
 
   test('a file sent from the command line downloads in the browser', async ({
     page,
@@ -131,6 +142,79 @@ test.describe('command line client', () => {
       await cleanup()
     }
   })
+
+  test('a password set in the browser is required on the command line', async ({
+    browser,
+  }, testInfo) => {
+    const { uploaderPage, cleanup } = await createBrowserContexts(browser)
+    const output = testInfo.outputPath('received')
+    try {
+      await selectFile(uploaderPage, 'locked.txt', 'for command line eyes only')
+      await uploaderPage.locator('input[type="password"]').fill('pepperoni')
+      const link = await startUpload(uploaderPage)
+
+      const none = runCli(['receive', '-o', output, link])
+      expect(await none.exited).toBe(1)
+      expect(none.stderr()).toContain('needs a password')
+
+      const wrong = runCli(['receive', '-o', output, '-p', 'anchovies', link])
+      expect(await wrong.exited).toBe(1)
+      expect(wrong.stderr()).toContain('password was not accepted')
+
+      const right = runCli(['receive', '-o', output, '-p', 'pepperoni', link])
+      expect(await right.exited).toBe(0)
+      expect(readFileSync(join(output, 'locked.txt'), 'utf8')).toBe(
+        'for command line eyes only',
+      )
+    } finally {
+      await cleanup()
+    }
+  })
+
+  test('one command line sender serves a browser and another command line client at once', async ({
+    page,
+  }, testInfo) => {
+    const content = Buffer.alloc(2_000_000)
+    for (let i = 0; i < content.length; i++)
+      content[i] = (i * 13 + (i >> 9)) & 255
+    const file = testInfo.outputPath('shared.bin')
+    writeFileSync(file, content)
+    const output = testInfo.outputPath('received')
+
+    // No --once: it keeps sharing until it is stopped.
+    const sender = runCli(['send', '--server', SERVER, file])
+    try {
+      const link = await sender.waitFor(SHARE_LINK)
+      await page.goto(link)
+      await expect(page.getByText('shared.bin')).toBeVisible({ timeout: 15000 })
+
+      const receiver = runCli(['receive', '-o', output, link])
+      const downloading = page.waitForEvent('download')
+      await page.locator('#download-button').click()
+      const download = await downloading
+      const saved = testInfo.outputPath('saved.bin')
+      await download.saveAs(saved)
+
+      expect(await receiver.exited).toBe(0)
+      expect(readFileSync(saved).equals(content)).toBe(true)
+      expect(readFileSync(join(output, 'shared.bin')).equals(content)).toBe(
+        true,
+      )
+      await sender.waitFor(
+        /finished downloading everything[\s\S]*finished downloading everything/,
+      )
+    } finally {
+      sender.kill()
+    }
+  })
+})
+
+test.describe('command line client on its own', () => {
+  test.skip(!hasBun, 'Bun is not installed')
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'No browser is involved, so one engine is enough',
+  )
 
   test('two command line clients exchange files, folders and empty files', async ({
     browserName: _browserName,
@@ -233,5 +317,47 @@ test.describe('command line client', () => {
     ])
     expect(await receiver.exited).toBe(1)
     expect(receiver.stderr()).toContain('link was not found')
+  })
+
+  test('the compiled executable sends and receives', async ({
+    browserName: _browserName,
+  }, testInfo) => {
+    test.skip(!hasBinary, 'dist/filepizza has not been built (pnpm build:cli)')
+    const source = testInfo.outputPath('source')
+    mkdirSync(join(source, 'album'), { recursive: true })
+    const big = Buffer.alloc(1_200_000)
+    for (let i = 0; i < big.length; i++) big[i] = (i * 11 + (i >> 7)) & 255
+    writeFileSync(join(source, 'big.bin'), big)
+    writeFileSync(join(source, 'album', 'note.txt'), 'from the executable\n')
+    const output = testInfo.outputPath('received')
+
+    const sender = runCli(
+      [
+        'send',
+        '--server',
+        SERVER,
+        '--once',
+        join(source, 'big.bin'),
+        join(source, 'album'),
+      ],
+      {},
+      { compiled: true },
+    )
+    try {
+      const link = await sender.waitFor(SHARE_LINK)
+      const receiver = runCli(
+        ['receive', '-o', output, link],
+        {},
+        { compiled: true },
+      )
+      expect(await receiver.exited).toBe(0)
+      expect(await sender.exited).toBe(0)
+      expect(readFileSync(join(output, 'big.bin')).equals(big)).toBe(true)
+      expect(readFileSync(join(output, 'album', 'note.txt'), 'utf8')).toBe(
+        'from the executable\n',
+      )
+    } finally {
+      sender.kill()
+    }
   })
 })

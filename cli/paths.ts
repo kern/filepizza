@@ -1,6 +1,7 @@
 import { readdir, stat } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { UsageError } from './args'
+import { CONTROL_CHARACTERS } from './untrusted'
 
 export type SendFile = {
   // Where the file is on this machine.
@@ -34,11 +35,19 @@ export function mimeType(name: string): string {
   return MIME_TYPES[extension] ?? 'application/octet-stream'
 }
 
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+
 // A file name chosen by the other side is only a hint about what to call the
 // file. Turn it into a relative path that stays inside the download folder, or
-// refuse it: no absolute paths, drive letters or ".." segments.
-export function safeRelativePath(fileName: string): string | null {
-  if (fileName.includes('\0')) return null
+// refuse it: no absolute paths, drive letters, ".." segments or control
+// characters. On Windows also nothing it treats specially: device names such as
+// "NUL", alternate data streams ("a.txt:stream"), characters it forbids, and
+// names ending in a dot or a space.
+export function safeRelativePath(
+  fileName: string,
+  windows: boolean = process.platform === 'win32',
+): string | null {
+  if (CONTROL_CHARACTERS.test(fileName)) return null
   const parts = fileName
     .replace(/\\/g, '/')
     .split('/')
@@ -46,6 +55,17 @@ export function safeRelativePath(fileName: string): string | null {
   if (parts.length === 0) return null
   if (parts.some((part) => part === '..')) return null
   if (/^[A-Za-z]:$/.test(parts[0])) return null
+  if (
+    windows &&
+    parts.some(
+      (part) =>
+        /[<>:"|?*]/.test(part) ||
+        /[. ]$/.test(part) ||
+        WINDOWS_RESERVED.test(part),
+    )
+  ) {
+    return null
+  }
   return parts.join('/')
 }
 

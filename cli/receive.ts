@@ -1,11 +1,20 @@
-import { mkdir, open, stat, unlink } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import {
+  lstat,
+  mkdir,
+  open,
+  realpath,
+  stat,
+  statfs,
+  unlink,
+} from 'node:fs/promises'
+import { dirname, resolve, sep } from 'node:path'
 import {
   createDownloadSession,
   type FileInfo,
   type OpenFile,
 } from '../src/protocol/downloader'
 import type { DownloadTransport } from '../src/types'
+import { formatSize } from '../src/fs'
 import { safeRelativePath } from './paths'
 
 export type ClientInfo = {
@@ -153,6 +162,16 @@ export function receiveFiles(
       }
       plan = planned
       totalSize = planned.reduce((sum, { size }) => sum + size, 0)
+      // The sizes are only what the sender says. Don't start on something that
+      // can't fit.
+      await mkdir(root, { recursive: true })
+      const space = await statfs(root)
+      const free = space.bavail * space.bsize
+      if (totalSize > free) {
+        throw new Error(
+          `Not enough space in ${options.output}: ${formatSize(totalSize)} needed, ${formatSize(free)} free.`,
+        )
+      }
       report({
         type: 'files',
         files: planned.map(({ fileName, size }) => ({ fileName, size })),
@@ -162,6 +181,18 @@ export function receiveFiles(
     const openFile: OpenFile = async (_info, index) => {
       const { fileName, size, destination } = plan[index]
       await mkdir(dirname(destination), { recursive: true })
+      // A link already in the folder must not lead the write somewhere else.
+      const realRoot = await realpath(root)
+      const realParent = await realpath(dirname(destination))
+      if (realParent !== realRoot && !realParent.startsWith(realRoot + sep)) {
+        throw new Error(
+          `Refusing to write "${fileName}" outside ${options.output}.`,
+        )
+      }
+      const existing = await lstat(destination).catch(() => undefined)
+      if (existing?.isSymbolicLink()) {
+        throw new Error(`Refusing to write "${fileName}" through a link.`)
+      }
       const handle = await open(destination, force ? 'w' : 'wx')
       let fileBytes = 0
       let discarded: Promise<void> | undefined

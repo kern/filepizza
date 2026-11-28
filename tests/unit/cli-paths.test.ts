@@ -26,6 +26,41 @@ describe('safeRelativePath', () => {
     expect(safeRelativePath('a//./b\\c.txt')).toBe('a/b/c.txt')
   })
 
+  it('refuses control characters and text direction overrides in names', () => {
+    for (const name of [
+      'a\nb',
+      'a\u001b[2Jb',
+      'a\u009bb',
+      'a\u007fb',
+      'evil\u202Egnp.exe',
+      'a\u2066b',
+    ]) {
+      expect(safeRelativePath(name, false)).toBeNull()
+    }
+  })
+
+  it('refuses what Windows treats specially only on Windows', () => {
+    for (const name of [
+      'a.txt:stream',
+      'NUL',
+      'con.txt',
+      'dir/COM1',
+      'trailing.',
+      'trailing ',
+      'a<b',
+      'a?b',
+      'a|b',
+    ]) {
+      expect(safeRelativePath(name, true)).toBeNull()
+      expect(safeRelativePath(name, false)).toBe(name)
+    }
+    // Names that only look like device names are fine.
+    expect(safeRelativePath('console.txt', true)).toBe('console.txt')
+    expect(safeRelativePath('nul-island/readme', true)).toBe(
+      'nul-island/readme',
+    )
+  })
+
   it('refuses names that could escape it', () => {
     for (const name of [
       '',

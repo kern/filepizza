@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  symlinkSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -300,6 +301,44 @@ describe('refusing to save', () => {
     const { conn, result } = start()
     conn.emit(info())
     await expect(result).rejects.toThrow(/not sharing any files/)
+  })
+
+  it('does not write through a link that leads out of the folder', async () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), 'filepizza-elsewhere-'))
+    try {
+      symlinkSync(elsewhere, join(dir, 'link'))
+      const { conn, result } = start()
+      conn.emit(info(['link/stolen.txt', 1]))
+      await waitFor(() => expect(conn.ofType('Start')).toHaveLength(0))
+      await expect(result).rejects.toThrow(/outside/)
+      expect(existsSync(join(elsewhere, 'stolen.txt'))).toBe(false)
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true })
+    }
+  })
+
+  it('does not overwrite through a link, even when told to overwrite', async () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), 'filepizza-elsewhere-'))
+    try {
+      writeFileSync(join(elsewhere, 'precious.txt'), 'precious')
+      symlinkSync(join(elsewhere, 'precious.txt'), join(dir, 'file.txt'))
+      const { conn, result } = start({ force: true })
+      conn.emit(info(['file.txt', 3]))
+      await expect(result).rejects.toThrow(/through a link/)
+      expect(readFileSync(join(elsewhere, 'precious.txt'), 'utf8')).toBe(
+        'precious',
+      )
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses an offer that cannot fit, before writing anything', async () => {
+    const { conn, result } = start()
+    conn.emit(info(['huge.bin', 1e18]))
+    await expect(result).rejects.toThrow(/Not enough space/)
+    expect(conn.ofType('Start')).toHaveLength(0)
+    expect(existsSync(join(dir, 'huge.bin'))).toBe(false)
   })
 
   it('stops when the destination cannot be written', async () => {

@@ -1,3 +1,5 @@
+import { printable } from './untrusted'
+
 export interface Output {
   write(text: string): unknown
   isTTY?: boolean
@@ -7,7 +9,8 @@ export function percent(done: number, total: number): number {
   return total === 0 ? 100 : Math.floor((done / total) * 100)
 }
 
-// Lines are printed normally. A status (progress) is rewritten in place when
+// Text is shown with control characters replaced, since a lot of it comes from
+// the other side (file names, who they are). Lines are printed normally. A status (progress) is rewritten in place when
 // the output is a terminal, and left out otherwise so logs stay readable.
 export function createTerminal(out: Output) {
   let showingStatus = false
@@ -22,11 +25,11 @@ export function createTerminal(out: Output) {
   return {
     line(text: string): void {
       clear()
-      out.write(`${text}\n`)
+      out.write(`${printable(text)}\n`)
     },
     status(text: string): void {
       if (!out.isTTY) return
-      out.write(`\r\x1b[K${text}`)
+      out.write(`\r\x1b[K${printable(text)}`)
       showingStatus = true
     },
     clear,
