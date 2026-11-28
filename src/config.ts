@@ -11,7 +11,7 @@ export default {
     maxAttempts: 8,
   },
   longSlug: {
-    numWords: 4,
+    numWords: 5,
     words: toppings,
     maxAttempts: 8,
   },

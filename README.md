@@ -63,10 +63,26 @@ Like the website, it needs the sender to stay online while the transfer runs, an
 
 ### Security notes
 
-- A share link is the only secret: anyone who has it can download, unless a password is set. The short code is 8 characters of `a-z0-9` and the long link four words from a list of 98, so about 2.8 trillion and 92 million possibilities. If you run an instance, rate limit lookups (`/download/*`, `/api/channel/*`) and `/api/ice` and `/api/create` at your reverse proxy or CDN, so links can't be guessed by brute force and credentials and channels can't be created in bulk.
+- A share link is the only secret: anyone who has it can download, unless a password is set. The short code is 8 characters of `a-z0-9` (about 2.8 trillion possibilities) and the long link five words from a list of 98 (about 9 billion). Guessing is what the [rate limiter](#rate-limiting) is for: turn it on for a public instance, or limit the same paths at your reverse proxy.
 - Passwords are checked by the uploader and are not rate limited per downloader. Use a long one if the link may be seen by others.
 - The client treats what the sender says as untrusted: it saves files only inside the download folder (not through links that lead out of it, and never overwriting without `--force`), refuses names with control characters, and shows nothing from the sender unescaped in your terminal. It does trust the sender for how much data arrives, as a browser download does; it refuses an offer larger than the free disk space.
 - `send` shares exactly the files and folders you name (links inside a folder are skipped). Anyone with the link gets them until you stop it.
+
+## Rate limiting
+
+A share link is the only thing that protects a share, so anything that lets a client try many links, or make many channels or TURN credentials, is worth limiting. It is off unless asked for, so that development and a FilePizza behind a proxy that isn't set up for it are not surprised, and `docker-compose.production.yml` turns it on (set `RATE_LIMIT_ENABLED=false` in `.env` to turn it off there). With `RATE_LIMIT_ENABLED=true` FilePizza counts, per client address and window, requests to:
+
+| Setting              | Counts                                                       | Default |
+| -------------------- | ------------------------------------------------------------ | ------- |
+| `RATE_LIMIT_LOOKUPS` | the download page, `GET /api/channel/*`, `POST /api/destroy` | 60      |
+| `RATE_LIMIT_CREATES` | `POST /api/create`                                           | 30      |
+| `RATE_LIMIT_ICE`     | `POST /api/ice`                                              | 60      |
+
+A client over its limit gets `429 Too Many Requests` with a `Retry-After` header, the download page says to wait, and the command line client says so too. Each limit has its own count, and the window starts with a client's first request.
+
+- **Storage.** With `REDIS_URL` set the counts live in Redis (keys `ratelimit:<kind>:<client>`, each with an expiry), so several instances share them; the counting runs as one script inside Redis. Without it they are kept in memory, which suits a single instance. If Redis fails, requests are let through instead of refused.
+- **Who a client is.** By default the address that connected. Behind a reverse proxy that is the proxy, so every visitor would share one count: set `RATE_LIMIT_PROXY_HOPS` to the number of proxies that append to `X-Forwarded-For` (1 for nginx or a single load balancer, 2 for a CDN plus a load balancer). The client is then taken that many entries from the right, so what a client puts further left in the header is ignored. Only set it if the proxies do append; with it set and no header the connecting address is used. IPv6 addresses are counted by their /64, since one person can have a whole /64.
+- **Choosing limits.** People on one network, such as an office, share an address, so keep the defaults generous: they allow about one lookup a second, which makes guessing links hopeless while an ordinary visit makes one or two requests. Tighten them if you see abuse.
 
 ## Stack
 
@@ -93,6 +109,12 @@ The server can be customized with the following environment variables:
 - `TURN_SECRET` – Shared secret for coturn's `use-auth-secret` mode (`static-auth-secret`). When set, FilePizza hands out time-limited credentials derived from it and doesn't write them to Redis. When unset, credentials are stored in Redis for coturn's `redis-userdb`.
 - `TURN_REALM` – Realm used when generating TURN credentials. Defaults to `file.pizza`.
 - `STUN_SERVER` – STUN server URL to use when `COTURN_ENABLED` is disabled. Defaults to `stun:stun.l.google.com:19302`.
+- `RATE_LIMIT_ENABLED` – Set to `true` to limit, per client address, how often links can be looked up and made (see [Rate limiting](#rate-limiting)). Off by default, and on in `docker-compose.production.yml`.
+- `RATE_LIMIT_WINDOW` – Length of the counting window in seconds. Defaults to `60`.
+- `RATE_LIMIT_LOOKUPS` – Looking up a link (the download page, `/api/channel/*`, `/api/destroy`) per client and window. Defaults to `60`.
+- `RATE_LIMIT_CREATES` – Making a channel (`/api/create`) per client and window. Defaults to `30`.
+- `RATE_LIMIT_ICE` – Asking for ICE and TURN settings (`/api/ice`) per client and window. Defaults to `60`.
+- `RATE_LIMIT_PROXY_HOPS` – How many reverse proxies in front of FilePizza append to `X-Forwarded-For`. Defaults to `0`: no header is trusted and the client is whoever connected.
 - `PEERJS_HOST` – Hostname or IP address to the self-hosted PeerJS server. Defaults to `0.peerjs.com`.
 - `PEERJS_PORT` – Port of the self-hosted PeerJS server. Defaults to PeerJS's own default (`443`).
 - `PEERJS_PATH` – Path to self-hosted PeerJS server. Defaults to `/`.

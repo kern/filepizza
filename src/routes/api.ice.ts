@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import crypto from 'crypto'
 import { setTurnCredentials } from '../coturn'
+import { limitRequest } from '../rate-limit'
 
 const CREDENTIAL_TTL = 24 * 60 * 60 // 24 hours, in seconds
 
@@ -45,6 +46,9 @@ export async function POST({
 }: {
   request: Request
 }): Promise<Response> {
+  const limited = await limitRequest('ice')
+  if (limited) return limited
+
   const stunServer = process.env.STUN_SERVER || 'stun:stun.l.google.com:19302'
   const peerjsHost = process.env.PEERJS_HOST || '0.peerjs.com'
   const peerjsPath = process.env.PEERJS_PATH || '/'

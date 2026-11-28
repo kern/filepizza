@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures'
 import type { Browser, Page } from '@playwright/test'
 import { readFileSync } from 'fs'
+import config from '../../src/config'
 import { createBrowserContexts, selectFile, startUpload } from './helpers'
 
 const CONTENT = 'a slice of pizza\n'.repeat(1000)
@@ -74,9 +75,13 @@ test.describe('share links', () => {
         .locator('#copyable-input-short-url')
         .inputValue()
 
-      // A short code is eight characters; the long one is four toppings.
+      // A short code is eight characters; the long one is that many toppings.
       expect(shortUrl).toMatch(/\/download\/[a-z0-9]{8}$/)
-      expect(longUrl).toMatch(/\/download\/[a-z]+\/[a-z]+\/[a-z]+\/[a-z]+$/)
+      expect(longUrl).toMatch(
+        new RegExp(
+          `/download/${Array(config.longSlug.numWords).fill('[a-z]+').join('/')}$`,
+        ),
+      )
       expect(shortUrl).not.toBe(longUrl)
       await expect(uploaderPage.locator('svg').first()).toBeVisible() // QR code
 

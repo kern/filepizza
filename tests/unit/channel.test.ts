@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryChannelRepo, RedisChannelRepo } from '../../src/channel'
+import appConfig from '../../src/config'
 import { POST as createRoute } from '../../src/routes/api.create'
 import { POST as destroyRoute } from '../../src/routes/api.destroy'
 import { POST as ice } from '../../src/routes/api.ice'
@@ -54,7 +55,9 @@ describe('channel repositories', () => {
     const repo = new MemoryChannelRepo()
     const channel = await repo.createChannel('test-peer', 2)
     expect(channel.shortSlug).toMatch(/^[a-z0-9]{8}$/)
-    expect(channel.longSlug.split('/')).toHaveLength(4)
+    expect(channel.longSlug.split('/')).toHaveLength(
+      appConfig.longSlug.numWords,
+    )
     expect(await repo.fetchChannel(channel.shortSlug)).toEqual(channel)
     expect(await repo.fetchChannel(channel.longSlug)).toEqual(channel)
     expect(

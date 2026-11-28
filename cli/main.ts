@@ -38,6 +38,12 @@ async function requestJson(
       `Could not reach ${new URL(url).origin}: ${(error as Error).message}`,
     )
   }
+  if (response.status === 429) {
+    const wait = response.headers.get('retry-after')
+    throw new Failure(
+      `${new URL(url).origin} is limiting requests from this address. Try again${wait ? ` in ${wait} seconds` : ' in a little while'}.`,
+    )
+  }
   let body: unknown = null
   try {
     body = await response.json()

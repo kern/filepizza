@@ -30,6 +30,12 @@ services:
       - PORT=80
       - REDIS_URL=redis://redis:6379
       - COTURN_ENABLED=true
+      # Limit how often one client can look up or make links (the counts live in
+      # Redis). Turn off with RATE_LIMIT_ENABLED=false in .env. Port 80 is
+      # published directly, so clients are whoever connects; behind a reverse
+      # proxy also set RATE_LIMIT_PROXY_HOPS in .env, or every visitor shares one
+      # count. See "Rate limiting" in the README.
+      - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
     networks:
       - filepizza
     depends_on:
