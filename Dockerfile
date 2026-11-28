@@ -3,7 +3,7 @@ ARG NODE_VERSION=26.13.1
 # Pin pnpm too: newer releases fail installs on unapproved dependency build scripts.
 ARG PNPM_VERSION=10.28.0
 # Bun compiles the command line client. Keep in step with .github/workflows/tests.yml.
-ARG BUN_VERSION=1.4.4
+ARG BUN_VERSION=1.4.5
 
 # Stage 1: Dependencies
 FROM node:${NODE_VERSION}-alpine AS deps
