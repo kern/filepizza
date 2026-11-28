@@ -8,27 +8,10 @@ import React, {
 } from 'react'
 import Loading from './Loading'
 import Peer, { type PeerOptions } from 'peerjs'
-import type { UploaderTransport } from '../types'
+import type { DownloadTransport, UploaderTransport } from '../types'
 import { ErrorMessage } from './ErrorMessage'
 
-type ConnectionEvents = {
-  data: [unknown]
-  close: []
-  open: []
-  error: [Error]
-}
-
-export interface DownloadTransport extends UploaderTransport {
-  on<Event extends keyof ConnectionEvents>(
-    event: Event,
-    listener: (...args: ConnectionEvents[Event]) => void,
-  ): void
-  off<Event extends keyof ConnectionEvents>(
-    event: Event,
-    listener: (...args: ConnectionEvents[Event]) => void,
-  ): void
-  once(event: 'open', listener: () => void): void
-}
+export type { DownloadTransport } from '../types'
 
 type PeerEvents = {
   connection: [UploaderTransport]

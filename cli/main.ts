@@ -9,10 +9,11 @@ import type { Command } from './args'
 import { parseLink } from './links'
 import { collectFiles } from './paths'
 import { receiveFiles } from './receive'
-import type { ReceiveConnection } from './receive'
 import { serveFiles } from './send'
-import type { SendEvent, SenderPeer } from './send'
+import type { SendEvent } from './send'
 import { createTerminal, percent } from './terminal'
+import type { UploaderPeer } from '../src/protocol/uploader'
+import type { DownloadTransport } from '../src/types'
 
 type Terminal = ReturnType<typeof createTerminal>
 
@@ -130,7 +131,7 @@ function describeSendEvent(event: SendEvent, terminal: Terminal): void {
       terminal.line(`${shortId(event.id)} gave the wrong password`)
       break
     case 'error':
-      terminal.line(`${shortId(event.id)}: ${event.message}`)
+      terminal.line(`Problem: ${event.message}`)
       break
   }
 }
@@ -186,7 +187,7 @@ async function send(
       })
     }
 
-    const stop = serveFiles(peer as unknown as SenderPeer, files, {
+    const stop = serveFiles(peer as unknown as UploaderPeer, files, {
       password: command.password,
       report: (event) => {
         if (event.type === 'reported') {
@@ -258,7 +259,7 @@ async function receive(
   })
 
   try {
-    const received = receiveFiles(conn as unknown as ReceiveConnection, {
+    const received = receiveFiles(conn as unknown as DownloadTransport, {
       output: command.output,
       force: command.force,
       password: command.password,

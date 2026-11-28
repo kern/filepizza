@@ -12,10 +12,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Message } from '../../src/messages'
+import type { DownloadTransport } from '../../src/types'
 import { receiveFiles } from '../../cli/receive'
 import type { ReceiveEvent, ReceiveOptions } from '../../cli/receive'
 
 class FakeConnection {
+  readonly peer = 'sender-peer'
   open: boolean
   closed = false
   sent: Message[] = []
@@ -43,6 +45,18 @@ class FakeConnection {
 
   on(event: 'open' | 'close' | 'data' | 'error', handler: never) {
     this.handlers[event].add(handler)
+  }
+
+  off(event: 'open' | 'close' | 'data' | 'error', handler: never) {
+    this.handlers[event].delete(handler)
+  }
+
+  once(event: 'open', handler: () => void) {
+    const wrapper = () => {
+      this.handlers[event].delete(wrapper as never)
+      handler()
+    }
+    this.handlers[event].add(wrapper as never)
   }
 
   emit(message: object) {
@@ -97,7 +111,7 @@ function start(
   conn = new FakeConnection(),
 ) {
   const events: ReceiveEvent[] = []
-  const result = receiveFiles(conn, {
+  const result = receiveFiles(conn as unknown as DownloadTransport, {
     output: dir,
     force: false,
     client: CLIENT,
@@ -197,7 +211,7 @@ describe('receiving files', () => {
 
   it('waits for the connection to open before asking, and needs no report callback', async () => {
     const conn = new FakeConnection(false)
-    const result = receiveFiles(conn, {
+    const result = receiveFiles(conn as unknown as DownloadTransport, {
       output: dir,
       force: false,
       client: CLIENT,
@@ -321,15 +335,18 @@ describe('when the transfer goes wrong', () => {
     )
   })
 
-  it('stops on a message it cannot read or a chunk that does not fit', async () => {
+  it('ignores a message it cannot read, but stops on a chunk that does not fit', async () => {
     const garbage = start()
     garbage.conn.emit({ type: 'Nonsense' })
-    await expect(garbage.result).rejects.toThrow()
+    garbage.conn.emit(info(['f.txt', 1]))
+    await waitFor(() => expect(garbage.conn.ofType('Start')).toHaveLength(1))
+    garbage.conn.emit(chunk('f.txt', 0, 'x', true))
+    await garbage.result
 
     const badRange = start()
-    badRange.conn.emit(info(['f.txt', 2]))
+    badRange.conn.emit(info(['g.txt', 2]))
     await waitFor(() => expect(badRange.conn.ofType('Start')).toHaveLength(1))
-    badRange.conn.emit(chunk('f.txt', 0, 'toolong', true))
+    badRange.conn.emit(chunk('g.txt', 0, 'toolong', true))
     await expect(badRange.result).rejects.toThrow(/Invalid chunk/)
   })
 

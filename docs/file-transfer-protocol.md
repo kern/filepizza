@@ -211,5 +211,7 @@ Done
 
 With these message definitions and sequences you can implement a compatible
 uploader or downloader for FilePizza or adapt the protocol for other
-applications. The command line client in `cli/` (`send.ts` is an uploader,
-`receive.ts` a downloader) is a complete example outside the browser.
+applications. The reference implementation is in `src/protocol/` (`uploader.ts`
+and `downloader.ts`), which has no browser or Node dependencies: files and
+destinations are injected. The browser's hooks and the command line client in
+`cli/` both use it.

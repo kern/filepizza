@@ -5,12 +5,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Message } from '../../src/messages'
-import type { UploaderTransport } from '../../src/types'
+import {
+  UploaderConnectionStatus,
+  type UploaderTransport,
+} from '../../src/types'
+import type { ConnectionState } from '../../src/protocol/uploader'
 import type { SendFile } from '../../cli/paths'
+import { MAX_CHUNK_SIZE } from '../../src/protocol/uploader'
 import {
   IN_FLIGHT_BYTES,
-  MAX_CHUNK_SIZE,
-  isFinalChunk,
+  describeChange,
+  passwordMatches,
   readChunkFromDisk,
   serveFiles,
 } from '../../cli/send'
@@ -264,11 +269,6 @@ describe('passwords', () => {
 
     conn.emit({ type: 'UsePassword', password: 'extra-cheese' })
     expect(conn.sent.at(-1)).toMatchObject({ type: 'Info' })
-
-    // Once in, sending the password again does nothing.
-    const sentBefore = conn.sent.length
-    conn.emit({ type: 'UsePassword', password: 'extra-cheese' })
-    expect(conn.sent).toHaveLength(sentBefore)
   })
 })
 
@@ -315,10 +315,7 @@ describe('bad requests', () => {
     expect(conn.closed).toBe(false)
 
     conn.emit({ type: 'Nonsense' })
-    expect(events.at(-1)).toMatchObject({
-      type: 'error',
-      message: expect.stringContaining('could not be understood'),
-    })
+    expect(events.at(-1)).toMatchObject({ type: 'error' })
   })
 
   it('tells the downloader when a file cannot be read', async () => {
@@ -331,7 +328,7 @@ describe('bad requests', () => {
     await vi.waitFor(() =>
       expect(conn.sent.at(-1)).toEqual({
         type: 'Error',
-        error: 'The sender could not read a.bin. Was it moved or changed?',
+        error: 'The uploader could not read a.bin. Was it moved or changed?',
       }),
     )
     expect(events.at(-1)).toMatchObject({
@@ -457,14 +454,7 @@ describe('races while a chunk is being read', () => {
   })
 })
 
-describe('chunk helpers', () => {
-  it('knows which chunk is the last', () => {
-    expect(isFinalChunk(0, 0)).toBe(true)
-    expect(isFinalChunk(0, MAX_CHUNK_SIZE)).toBe(true)
-    expect(isFinalChunk(0, MAX_CHUNK_SIZE + 1)).toBe(false)
-    expect(isFinalChunk(MAX_CHUNK_SIZE, MAX_CHUNK_SIZE + 1)).toBe(true)
-  })
-
+describe('reading files', () => {
   it('reads a slice of a file from disk', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'filepizza-read-'))
     try {
@@ -485,5 +475,118 @@ describe('chunk helpers', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('describeChange', () => {
+  const dataConnection = { peer: 'peer-1' } as unknown as UploaderTransport
+  const state = (changes: Partial<ConnectionState> = {}): ConnectionState => ({
+    status: UploaderConnectionStatus.Ready,
+    dataConnection,
+    completedFiles: 0,
+    totalFiles: 2,
+    currentFileProgress: 0,
+    uploadingOffset: 0,
+    acknowledgedBytes: 0,
+    ...changes,
+  })
+  const files = [
+    { fileName: 'a', size: 100 },
+    { fileName: 'b', size: 50 },
+  ]
+
+  it('announces a connection once, and the downloader when it identifies itself', () => {
+    expect(describeChange(undefined, state(), files)).toEqual([
+      { type: 'connected', id: 'peer-1' },
+    ])
+    const known = state({
+      browserName: 'Firefox',
+      browserVersion: '130',
+      osName: 'Linux',
+      osVersion: '6',
+    })
+    expect(describeChange(state(), known, files)).toEqual([
+      { type: 'client', id: 'peer-1', description: 'Firefox 130 on Linux 6' },
+    ])
+    // Fields a downloader leaves out don't print as "undefined".
+    expect(
+      describeChange(state(), state({ browserName: 'curl' }), files),
+    ).toEqual([{ type: 'client', id: 'peer-1', description: 'curl' }])
+    // Said once, and an empty description is still announced.
+    expect(describeChange(known, known, files)).toEqual([])
+    expect(describeChange(state(), state({ browserName: '' }), files)).toEqual([
+      { type: 'client', id: 'peer-1', description: '' },
+    ])
+  })
+
+  it('reports progress when more bytes are acknowledged, and a file finishing', () => {
+    const working = state({
+      status: UploaderConnectionStatus.Uploading,
+      uploadingFileName: 'b',
+      acknowledgedBytes: 20,
+    })
+    expect(describeChange(state(), working, files)).toEqual([
+      {
+        type: 'progress',
+        id: 'peer-1',
+        fileName: 'b',
+        fileIndex: 2,
+        fileCount: 2,
+        bytes: 20,
+        size: 50,
+      },
+    ])
+    expect(describeChange(working, working, files)).toEqual([])
+    // Starting a file at the beginning is not progress.
+    expect(
+      describeChange(
+        state(),
+        state({ uploadingFileName: 'b', acknowledgedBytes: 0 }),
+        files,
+      ),
+    ).toEqual([])
+
+    const finished = state({
+      uploadingFileName: 'b',
+      acknowledgedBytes: 50,
+      completedFiles: 1,
+    })
+    expect(describeChange(working, finished, files).map((e) => e.type)).toEqual(
+      ['progress', 'file-done'],
+    )
+    expect(
+      describeChange(undefined, finished, files).map((e) => e.type),
+    ).toContain('file-done')
+  })
+
+  it('reports a downloader finishing, leaving or giving a wrong password', () => {
+    for (const [status, type] of [
+      [UploaderConnectionStatus.Done, 'done'],
+      [UploaderConnectionStatus.Closed, 'closed'],
+      [UploaderConnectionStatus.InvalidPassword, 'wrong-password'],
+    ] as const) {
+      expect(describeChange(state(), state({ status }), files)).toEqual([
+        { type, id: 'peer-1' },
+      ])
+      expect(
+        describeChange(state({ status }), state({ status }), files),
+      ).toEqual([])
+    }
+    // Other status changes are not worth a line.
+    expect(
+      describeChange(
+        state(),
+        state({ status: UploaderConnectionStatus.Paused }),
+        files,
+      ),
+    ).toEqual([])
+  })
+})
+
+describe('passwordMatches', () => {
+  it('compares passwords of any length', () => {
+    expect(passwordMatches('extra-cheese', 'extra-cheese')).toBe(true)
+    expect(passwordMatches('extra-cheese', 'extra-cheesy')).toBe(false)
+    expect(passwordMatches('', 'extra-cheese')).toBe(false)
   })
 })

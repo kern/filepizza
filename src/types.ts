@@ -26,6 +26,27 @@ export interface UploaderTransport {
   off(event: 'close', listener: () => void): void
 }
 
+type ConnectionEvents = {
+  data: [unknown]
+  close: []
+  open: []
+  error: [Error]
+}
+
+// The downloader's side of a connection: everything the uploader can do, plus
+// the connection opening and failing.
+export interface DownloadTransport extends UploaderTransport {
+  on<Event extends keyof ConnectionEvents>(
+    event: Event,
+    listener: (...args: ConnectionEvents[Event]) => void,
+  ): void
+  off<Event extends keyof ConnectionEvents>(
+    event: Event,
+    listener: (...args: ConnectionEvents[Event]) => void,
+  ): void
+  once(event: 'open', listener: () => void): void
+}
+
 export type UploaderConnection = {
   status: UploaderConnectionStatus
   dataConnection: UploaderTransport
