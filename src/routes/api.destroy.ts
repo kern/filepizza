@@ -1,11 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { getOrCreateChannelRepo } from '../channel'
+import { limitRequest } from '../rate-limit'
 
 export const POST = async ({
   request,
 }: {
   request: Request
 }): Promise<Response> => {
+  // Destroying needs the slug too, so guessing it this way is limited as well.
+  const limited = await limitRequest('lookup')
+  if (limited) return limited
+
   const { slug } = await request.json()
 
   if (!slug) {

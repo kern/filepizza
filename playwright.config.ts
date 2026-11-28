@@ -29,6 +29,24 @@ export default defineConfig({
         PEERJS_PATH: '/peerjs/filepizza/',
       },
     },
+    {
+      // A second copy of the app with the rate limiter on and tiny limits, for
+      // rate-limit.test.ts only. It trusts one proxy, so a test chooses which
+      // client it is with X-Forwarded-For.
+      command: 'node .output/server/index.mjs',
+      url: 'http://localhost:3001',
+      timeout: 120 * 1000,
+      reuseExistingServer: true,
+      env: {
+        PORT: '3001',
+        RATE_LIMIT_ENABLED: 'true',
+        RATE_LIMIT_PROXY_HOPS: '1',
+        RATE_LIMIT_WINDOW: '60',
+        RATE_LIMIT_LOOKUPS: '3',
+        RATE_LIMIT_CREATES: '2',
+        RATE_LIMIT_ICE: '2',
+      },
+    },
   ],
   use: {
     baseURL: 'http://localhost:3000',

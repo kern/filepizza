@@ -1,15 +1,24 @@
 import { createFileRoute } from '@tanstack/react-router'
 import crypto from 'crypto'
 import { setTurnCredentials } from '../coturn'
+import { limitRequest } from '../rate-limit'
 
-const CREDENTIAL_TTL = 24 * 60 * 60 // 24 hours, in seconds
+const DEFAULT_CREDENTIAL_TTL = 24 * 60 * 60 // 24 hours, in seconds
+
+// How long the credentials handed out stay valid. A relayed transfer that is
+// still running when they expire is cut off, so don't set it below the longest
+// transfer that should be possible. Read per request, like the other settings.
+function credentialTtl(): number {
+  const ttl = Number(process.env.TURN_CREDENTIAL_TTL)
+  return Number.isInteger(ttl) && ttl >= 60 ? ttl : DEFAULT_CREDENTIAL_TTL
+}
 
 // Time-limited credentials for coturn's `use-auth-secret` mode: the username
 // is the unix time (in seconds) at which the credential expires, and the
 // credential is base64(HMAC-SHA1(secret, username)). coturn recomputes it from
 // the shared secret, so nothing needs to be stored.
-function sharedSecretCredentials(secret: string) {
-  const username = String(Math.floor(Date.now() / 1000) + CREDENTIAL_TTL)
+function sharedSecretCredentials(secret: string, ttl: number) {
+  const username = String(Math.floor(Date.now() / 1000) + ttl)
   const credential = crypto
     .createHmac('sha1', secret)
     .update(username)
@@ -45,6 +54,9 @@ export async function POST({
 }: {
   request: Request
 }): Promise<Response> {
+  const limited = await limitRequest('ice')
+  if (limited) return limited
+
   const stunServer = process.env.STUN_SERVER || 'stun:stun.l.google.com:19302'
   const peerjsHost = process.env.PEERJS_HOST || '0.peerjs.com'
   const peerjsPath = process.env.PEERJS_PATH || '/'
@@ -66,16 +78,17 @@ export async function POST({
   const turnHost =
     process.env.TURN_HOST || requestHostname(request) || '127.0.0.1'
   const secret = process.env.TURN_SECRET
+  const ttl = credentialTtl()
 
   let username: string
   let credential: string
   if (secret) {
-    ;({ username, credential } = sharedSecretCredentials(secret))
+    ;({ username, credential } = sharedSecretCredentials(secret, ttl))
   } else {
     // Generate ephemeral credentials and store them in Redis for coturn.
     username = crypto.randomBytes(8).toString('hex')
     credential = crypto.randomBytes(8).toString('hex')
-    await setTurnCredentials(username, credential, CREDENTIAL_TTL)
+    await setTurnCredentials(username, credential, ttl)
   }
 
   return Response.json({

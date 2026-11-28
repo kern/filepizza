@@ -12,6 +12,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: 'pnpm'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # Keep in step with BUN_VERSION in the Dockerfile.
+          bun-version: 1.4.4
       - run: pnpm install
       - run: pnpm exec playwright install --with-deps
       - run: pnpm lint:check
@@ -19,4 +23,11 @@ jobs:
       - run: pnpm type:check
       - run: pnpm test:coverage
       - run: pnpm build
+      # The command line client compiles to one executable; check it still does.
+      - run: pnpm build:cli
+      - run: ./dist/filepizza --version
       - run: pnpm test:e2e
+      # The Docker image includes the command line client: check the image
+      # builds and that the client starts in it (loading its WebRTC addon).
+      - run: docker build -t filepizza:ci .
+      - run: docker run --rm filepizza:ci filepizza --version

@@ -23,6 +23,7 @@ beforeEach(() => {
   vi.stubEnv('TURNS_PORT', '')
   vi.stubEnv('TURN_TRANSPORT', '')
   vi.stubEnv('TURN_SECRET', '')
+  vi.stubEnv('TURN_CREDENTIAL_TTL', '')
   vi.stubEnv('STUN_SERVER', '')
   vi.stubEnv('PEERJS_HOST', '')
   vi.stubEnv('PEERJS_PATH', '')
@@ -111,6 +112,29 @@ describe('/api/ice', () => {
   it('falls back to localhost when the host cannot be parsed', async () => {
     const config = await (await ice({ host: 'bad host' })).json()
     expect(config.iceServers[1].urls[0]).toBe('turn:127.0.0.1:3478')
+  })
+
+  it('makes credentials last as long as TURN_CREDENTIAL_TTL says', async () => {
+    vi.stubEnv('TURN_CREDENTIAL_TTL', '3600')
+    const stored = await (await ice()).json()
+    expect(setTurnCredentials).toHaveBeenCalledExactlyOnceWith(
+      stored.iceServers[1].username,
+      stored.iceServers[1].credential,
+      3600,
+    )
+
+    vi.stubEnv('TURN_SECRET', 'coturn-static-auth-secret')
+    const derived = await (await ice()).json()
+    expect(derived.iceServers[1].username).toBe(String(NOW / 1000 + 3600))
+  })
+
+  it('ignores a credential lifetime that makes no sense', async () => {
+    for (const value of ['abc', '0', '59', '-5', '1.5']) {
+      vi.stubEnv('TURN_CREDENTIAL_TTL', value)
+      vi.stubEnv('TURN_SECRET', 'coturn-static-auth-secret')
+      const config = await (await ice()).json()
+      expect(config.iceServers[1].username).toBe(String(NOW / 1000 + 86400))
+    }
   })
 
   it('derives time-limited credentials from a shared secret', async () => {
