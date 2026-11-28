@@ -15,7 +15,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           # Keep in step with BUN_VERSION in the Dockerfile.
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - run: pnpm install
       - run: pnpm exec playwright install --with-deps
       - run: pnpm lint:check
