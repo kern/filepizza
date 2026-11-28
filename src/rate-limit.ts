@@ -38,7 +38,7 @@ export function readConfig(
     limits: {
       lookup: integer(env.RATE_LIMIT_LOOKUPS, 60, 1),
       create: integer(env.RATE_LIMIT_CREATES, 30, 1),
-      ice: integer(env.RATE_LIMIT_ICE, 60, 1),
+      ice: integer(env.RATE_LIMIT_ICE, 20, 1),
     },
     proxyHops: integer(env.RATE_LIMIT_PROXY_HOPS, 0, 0),
   }

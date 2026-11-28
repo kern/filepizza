@@ -17,7 +17,7 @@ describe('readConfig', () => {
     expect(readConfig({})).toEqual({
       enabled: false,
       windowSeconds: 60,
-      limits: { lookup: 60, create: 30, ice: 60 },
+      limits: { lookup: 60, create: 30, ice: 20 },
       proxyHops: 0,
     })
   })

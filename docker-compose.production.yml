@@ -18,7 +18,35 @@ services:
     environment:
       - DETECT_EXTERNAL_IP=yes
       - DETECT_RELAY_IP=yes
-    command: -n --log-file=stdout --redis-userdb="ip=redis connect_timeout=30" --realm=${TURN_REALM:-file.pizza} --min-port=60000 --max-port=60128
+    # A TURN server relays traffic for whoever has a credential, and /api/ice
+    # hands those out, so it is limited. Peers on private, loopback and link-local
+    # addresses are refused so it can't be used to reach this network, and the
+    # allocations and bandwidth are capped (override them in .env).
+    command:
+      - -n
+      - --log-file=stdout
+      - --redis-userdb=ip=redis connect_timeout=30
+      - --realm=${TURN_REALM:-file.pizza}
+      - --min-port=60000
+      - --max-port=60128
+      - --no-multicast-peers
+      - --no-tcp-relay
+      - --user-quota=${TURN_USER_QUOTA:-12}
+      - --total-quota=${TURN_TOTAL_QUOTA:-1000}
+      - --max-bps=${TURN_MAX_BPS:-12500000}
+      - --bps-capacity=${TURN_BPS_CAPACITY:-0}
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.0.0.0-192.0.0.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=198.18.0.0-198.19.255.255
+      - --denied-peer-ip=::1
+      - --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      - --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
     networks:
       - filepizza
   filepizza:

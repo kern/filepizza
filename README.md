@@ -68,6 +68,16 @@ Like the website, it needs the sender to stay online while the transfer runs, an
 - The client treats what the sender says as untrusted: it saves files only inside the download folder (not through links that lead out of it, and never overwriting without `--force`), refuses names with control characters, and shows nothing from the sender unescaped in your terminal. It does trust the sender for how much data arrives, as a browser download does; it refuses an offer larger than the free disk space.
 - `send` shares exactly the files and folders you name (links inside a folder are skipped). Anyone with the link gets them until you stop it.
 
+## Securing TURN
+
+`/api/ice` hands out TURN credentials to anyone who asks, so a TURN server (coturn) that uses them is a relay for whoever visits. Three things keep that in check:
+
+- **Limit the credentials.** `RATE_LIMIT_ICE` (default 20 a minute per client, see [Rate limiting](#rate-limiting)) bounds how many one client can get. In the default setup each credential is also a key stored in Redis for `TURN_CREDENTIAL_TTL` (24 hours); with `TURN_SECRET` set, credentials are derived from the shared secret instead and nothing is stored, so prefer that for a public instance: set `TURN_SECRET` in `.env` and run coturn with `--use-auth-secret --static-auth-secret=<the same secret>` instead of `--redis-userdb`.
+- **Limit what coturn will relay.** `docker-compose.production.yml` runs coturn with `--denied-peer-ip` for private, loopback and link-local ranges, `--no-multicast-peers` and `--no-tcp-relay`, plus caps on allocations and bandwidth: `TURN_USER_QUOTA` (12 concurrent allocations per credential), `TURN_TOTAL_QUOTA` (1000 in all), `TURN_MAX_BPS` (12,500,000 bytes a second, about 100 Mbit/s, per session) and `TURN_BPS_CAPACITY` (0, no total cap: set it to your uplink if you want one). Change them in `.env`.
+- **Keep credentials short-lived.** Lower `TURN_CREDENTIAL_TTL` if your transfers are short; the trade-off is that a relayed transfer is cut off when its credential expires.
+
+I checked the compose settings against the real coturn image: with stock coturn, which is what runs without them, a credential holder could ask it to relay to private addresses such as `10.x`, `172.16-31.x` and `192.168.x`, and with them every private range is refused while public peers still work, and a credential can only hold the number of allocations the quota allows. Peers that can reach each other on a LAN normally connect directly and don't use the relay, but if you run FilePizza and its peers all inside one private network and rely on TURN between them, remove the private ranges from the `denied-peer-ip` list.
+
 ## Rate limiting
 
 A share link is the only thing that protects a share, so anything that lets a client try many links, or make many channels or TURN credentials, is worth limiting. It is off unless asked for, so that development and a FilePizza behind a proxy that isn't set up for it are not surprised, and `docker-compose.production.yml` turns it on (set `RATE_LIMIT_ENABLED=false` in `.env` to turn it off there). With `RATE_LIMIT_ENABLED=true` FilePizza counts, per client address and window, requests to:
@@ -107,13 +117,14 @@ The server can be customized with the following environment variables:
 - `TURNS_PORT` – Port of the TURN-over-TLS server. Defaults to `5349`.
 - `TURN_TRANSPORT` – Set to `udp` or `tcp` to restrict the TURN URLs to that transport. By default no transport is requested.
 - `TURN_SECRET` – Shared secret for coturn's `use-auth-secret` mode (`static-auth-secret`). When set, FilePizza hands out time-limited credentials derived from it and doesn't write them to Redis. When unset, credentials are stored in Redis for coturn's `redis-userdb`.
+- `TURN_CREDENTIAL_TTL` – How long, in seconds, the TURN credentials from `/api/ice` stay valid. Defaults to `86400` (24 hours); values under 60 are ignored. A relayed transfer still running when they expire is cut off, so don't set it below the longest transfer you want to allow. See [Securing TURN](#securing-turn).
 - `TURN_REALM` – Realm used when generating TURN credentials. Defaults to `file.pizza`.
 - `STUN_SERVER` – STUN server URL to use when `COTURN_ENABLED` is disabled. Defaults to `stun:stun.l.google.com:19302`.
 - `RATE_LIMIT_ENABLED` – Set to `true` to limit, per client address, how often links can be looked up and made (see [Rate limiting](#rate-limiting)). Off by default, and on in `docker-compose.production.yml`.
 - `RATE_LIMIT_WINDOW` – Length of the counting window in seconds. Defaults to `60`.
 - `RATE_LIMIT_LOOKUPS` – Looking up a link (the download page, `/api/channel/*`, `/api/destroy`) per client and window. Defaults to `60`.
 - `RATE_LIMIT_CREATES` – Making a channel (`/api/create`) per client and window. Defaults to `30`.
-- `RATE_LIMIT_ICE` – Asking for ICE and TURN settings (`/api/ice`) per client and window. Defaults to `60`.
+- `RATE_LIMIT_ICE` – Asking for ICE and TURN settings (`/api/ice`) per client and window. Defaults to `20`.
 - `RATE_LIMIT_PROXY_HOPS` – How many reverse proxies in front of FilePizza append to `X-Forwarded-For`. Defaults to `0`: no header is trusted and the client is whoever connected.
 - `PEERJS_HOST` – Hostname or IP address to the self-hosted PeerJS server. Defaults to `0.peerjs.com`.
 - `PEERJS_PORT` – Port of the self-hosted PeerJS server. Defaults to PeerJS's own default (`443`).
