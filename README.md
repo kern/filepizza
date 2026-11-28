@@ -59,7 +59,7 @@ $ ./dist/filepizza receive https://file.pizza/download/abcd1234
 
 The Docker image includes it as well, at `/usr/local/bin/filepizza`: `docker exec <container> filepizza send --server http://localhost:3000 file` (inside the container, the server is on port 3000).
 
-Like the website, it needs the sender to stay online while the transfer runs, and the files go directly between the two machines. The executable is built for the machine that builds it, because its WebRTC library ships a native addon for each platform. During development, `pnpm cli send ...` runs it without compiling.
+Like the website, it needs the sender to stay online while the transfer runs, and the files go directly between the two machines. Executables for Linux (x64, arm64), macOS (Apple silicon and Intel) and Windows (x64) are attached to each [GitHub release](https://github.com/kern/filepizza/releases) with a `SHA256SUMS` file; unpack one and run it (they aren't code signed, so macOS may ask you to allow a download from a browser: `xattr -d com.apple.quarantine filepizza`). Building it yourself produces an executable for the machine that builds it, because its WebRTC library ships a native addon for each platform. Releases are made by pushing a tag that matches the version in `package.json` (`git tag v2.1.0 && git push origin v2.1.0`). During development, `pnpm cli send ...` runs it without compiling.
 
 ### Security notes
 
