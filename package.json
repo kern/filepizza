@@ -67,7 +67,7 @@
     "lint-staged": "^17.0.0",
     "nitro": "3.0.261103-rc",
     "node-datachannel": "^0.33.6",
-    "oxfmt": "^0.80.0",
+    "oxfmt": "^0.81.0",
     "oxlint": "^1.95.0",
     "peer": "^1.0.2",
     "playwright": "^1.53.2",
