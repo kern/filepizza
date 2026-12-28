@@ -206,7 +206,13 @@ export function receiveFiles(
       discard = discardThis
       return {
         write: async (chunk) => {
-          await handle.write(chunk)
+          let offset = 0
+          while (offset < chunk.byteLength) {
+            const { bytesWritten } = await handle.write(chunk.subarray(offset))
+            if (bytesWritten === 0)
+              throw new Error('File write made no progress')
+            offset += bytesWritten
+          }
           fileBytes += chunk.byteLength
           totalBytes += chunk.byteLength
           report({

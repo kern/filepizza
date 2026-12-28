@@ -9,6 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { open as openFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +17,8 @@ import type { Message } from '../../src/messages'
 import type { DownloadTransport } from '../../src/types'
 import { receiveFiles } from '../../cli/receive'
 import type { ReceiveEvent, ReceiveOptions } from '../../cli/receive'
+
+vi.mock('node:fs/promises', { spy: true })
 
 class FakeConnection {
   readonly peer = 'sender-peer'
@@ -195,6 +198,39 @@ describe('receiving files', () => {
       totalSize: 8,
     })
     expect(events.filter((event) => event.type === 'file-done')).toHaveLength(3)
+  })
+
+  it.each([0, 2])('handles a first write of %i bytes', async (size) => {
+    const path = join(dir, 'short.txt')
+    const fs =
+      await vi.importActual<typeof import('node:fs/promises')>(
+        'node:fs/promises',
+      )
+    vi.mocked(openFile).mockImplementationOnce(async (...args) => {
+      const file = await fs.open(...args)
+      const writer: {
+        write: (data: Uint8Array) => Promise<{ bytesWritten: number }>
+      } = file
+      const write = writer.write.bind(file)
+      vi.spyOn(writer, 'write').mockImplementationOnce((data) =>
+        write(data.subarray(0, size)),
+      )
+      return file
+    })
+
+    const { conn, result } = start()
+    conn.emit(info(['short.txt', 4]))
+    await waitFor(() => expect(conn.ofType('Start')).toHaveLength(1))
+    conn.emit(chunk('short.txt', 0, 'abcd', true))
+    if (size === 0) {
+      await expect(result).rejects.toThrow('File write made no progress')
+      expect(conn.ofType('ChunkAck')).toHaveLength(0)
+      expect(existsSync(path)).toBe(false)
+    } else {
+      await result
+      expect(readFileSync(path, 'utf8')).toBe('abcd')
+      expect(conn.ofType('ChunkAck')).toHaveLength(1)
+    }
   })
 
   it('reassembles a file from several chunks, even when they arrive out of order', async () => {

@@ -163,25 +163,31 @@ export function createDownloadSession(
           reject(error)
         }
 
-        // Writes may finish later than they were asked for, and what follows a
-        // write (acknowledging it, starting the next file) has to wait for it.
-        // While nothing is outstanding, and the sink is synchronous, it all
-        // happens right away.
-        let outstanding = 0
-        let queue: Promise<void> = Promise.resolve()
-        const after = (value: MaybePromise<void>, next: () => void) => {
-          if (outstanding === 0 && !isPromise(value)) {
+        // Queue the operations themselves. Starting concurrent writes on a
+        // shared file position can reorder bytes even if we ack in order.
+        // Synchronous sinks still acknowledge immediately.
+        let queue: Promise<void> | undefined
+        const after = (
+          operation: () => MaybePromise<void>,
+          next: () => void,
+        ) => {
+          const run = () => {
+            if (failed) return
+            const result = operation()
+            if (isPromise(result)) {
+              return result.then(() => {
+                if (!failed) next()
+              })
+            }
             next()
-            return
           }
-          outstanding++
-          queue = queue
-            .then(() => value)
-            .then(next)
-            .catch(fail)
-            .finally(() => {
-              outstanding--
-            })
+
+          if (queue) {
+            queue = queue.then(run).catch(fail)
+          } else {
+            const result = run()
+            if (result) queue = result.catch(fail)
+          }
         }
 
         const startNextFile = () => {
@@ -194,9 +200,13 @@ export function createDownloadSession(
           }
           const info = files[index]
           logger.log('[Downloader] starting next file:', info.fileName)
-          const opening = openFile(info, index)
           after(
-            isPromise(opening) ? opening.then(register) : register(opening),
+            () => {
+              const opening = openFile(info, index)
+              return isPromise(opening)
+                ? opening.then(register)
+                : register(opening)
+            },
             () => {
               conn.send({
                 type: MessageType.Start,
@@ -216,23 +226,26 @@ export function createDownloadSession(
                 // Acknowledge here rather than on arrival: the uploader only
                 // accepts acks in offset order.
                 (chunk, offset) =>
-                  after(sink.write(chunk), () => {
-                    events.onBytes?.(chunk.byteLength)
-                    conn.send({
-                      type: MessageType.ChunkAck,
-                      fileName: info.fileName,
-                      offset,
-                      bytesReceived: chunk.byteLength,
-                    })
-                    logger.log(
-                      `[Downloader] sent ack for ${info.fileName} (${offset}, ${chunk.byteLength} bytes)`,
-                    )
-                  }),
+                  after(
+                    () => sink.write(chunk),
+                    () => {
+                      events.onBytes?.(chunk.byteLength)
+                      conn.send({
+                        type: MessageType.ChunkAck,
+                        fileName: info.fileName,
+                        offset,
+                        bytesReceived: chunk.byteLength,
+                      })
+                      logger.log(
+                        `[Downloader] sent ack for ${info.fileName} (${offset}, ${chunk.byteLength} bytes)`,
+                      )
+                    },
+                  ),
                 () => {
                   logger.log(
                     `[Downloader] finished receiving ${info.fileName} after ${chunkCountByFile[info.fileName]} chunks`,
                   )
-                  after(sink.close(), startNextFile)
+                  after(() => sink.close(), startNextFile)
                 },
               ),
             }
