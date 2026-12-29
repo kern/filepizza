@@ -96,8 +96,8 @@ describe('createDownloadSession', () => {
     })
     const abort = vi.fn()
     const sink: FileSink = {
-      write: () => Promise.reject(new Error('disk full')),
-      close: () => {},
+      write: vi.fn().mockRejectedValue(new Error('disk full')),
+      close: vi.fn(),
       abort,
     }
     const started = session.start(async () => sink)
@@ -111,12 +111,43 @@ describe('createDownloadSession', () => {
     conn.emit('data', chunk('f', 2, 'cd', true))
     await expect(started).rejects.toThrow('disk full')
     expect(abort).toHaveBeenCalledTimes(1)
+    expect(sink.write).toHaveBeenCalledTimes(1)
+    expect(sink.close).not.toHaveBeenCalled()
     expect(conn.sent.map((message) => message.type)).not.toContain(
       MessageType.ChunkAck,
     )
   })
 
-  it('acknowledges in order when a write finishes later than the next one starts', async () => {
+  it.each([true, false])(
+    'ignores a pending write after abort (rejects: %s)',
+    async (rejects) => {
+      const { conn, session } = make()
+      conn.emit('data', {
+        type: MessageType.Info,
+        files: [{ fileName: 'f', size: 4, type: '' }],
+      })
+      const pending = Promise.withResolvers<void>()
+      const abort = vi.fn()
+      const started = session.start(() => ({
+        write: () => pending.promise,
+        close: vi.fn(),
+        abort,
+      }))
+      conn.emit('data', chunk('f', 0, 'ab', false))
+      conn.emit('data', chunk('f', 2, 'too long', true))
+      await expect(started).rejects.toThrow('Invalid chunk')
+      if (rejects) pending.reject(new Error('disk full'))
+      else pending.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(abort).toHaveBeenCalledTimes(1)
+      expect(conn.sent.map((message) => message.type)).not.toContain(
+        MessageType.ChunkAck,
+      )
+    },
+  )
+
+  it('waits for each write before starting the next write or closing the sink', async () => {
     const { conn, session } = make()
     conn.emit('data', {
       type: MessageType.Info,
@@ -132,7 +163,7 @@ describe('createDownloadSession', () => {
             resolve()
           })
         }),
-      close: () => {},
+      close: vi.fn(),
       abort: () => {},
     }
     const started = session.start(() => sink)
@@ -142,11 +173,15 @@ describe('createDownloadSession', () => {
       conn.sent.filter((message) => message.type === MessageType.ChunkAck)
 
     expect(acks()).toHaveLength(0)
+    expect(finish).toHaveLength(1)
+    expect(sink.close).not.toHaveBeenCalled()
     finish[0]()
     await vi.waitFor(() => expect(acks()).toHaveLength(1))
     expect(finish).toHaveLength(2)
+    expect(sink.close).not.toHaveBeenCalled()
     finish[1]()
     await started
+    expect(sink.close).toHaveBeenCalledTimes(1)
     expect(written).toEqual(['ab', 'cd'])
     expect(acks().map((ack) => (ack as { offset: number }).offset)).toEqual([
       0, 2,
