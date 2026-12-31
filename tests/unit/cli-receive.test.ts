@@ -24,6 +24,8 @@ class FakeConnection {
   readonly peer = 'sender-peer'
   open: boolean
   closed = false
+  // The sender closes the connection when it is told that everything arrived.
+  closesOnDone = true
   sent: Message[] = []
   private readonly handlers = {
     open: new Set<() => void>(),
@@ -38,6 +40,9 @@ class FakeConnection {
 
   send(message: Message) {
     this.sent.push(message)
+    if (message.type === 'Done' && this.closesOnDone) {
+      queueMicrotask(() => this.close())
+    }
   }
 
   close() {
@@ -230,6 +235,42 @@ describe('receiving files', () => {
       await result
       expect(readFileSync(path, 'utf8')).toBe('abcd')
       expect(conn.ofType('ChunkAck')).toHaveLength(1)
+    }
+  })
+
+  it('leaves the connection open after Done until the sender closes it', async () => {
+    const { conn, result } = start()
+    conn.closesOnDone = false
+    const settled = vi.fn()
+    void result.then(settled)
+    conn.emit(info(['f.txt', 2]))
+    await waitFor(() => expect(conn.ofType('Start')).toHaveLength(1))
+    conn.emit(chunk('f.txt', 0, 'ab', true))
+    await waitFor(() => expect(conn.ofType('Done')).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(conn.closed).toBe(false)
+    expect(settled).not.toHaveBeenCalled()
+
+    conn.close()
+    expect(await result).toEqual([join(dir, 'f.txt')])
+  })
+
+  it('finishes anyway if the sender never closes the connection', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { conn, result } = start()
+      conn.closesOnDone = false
+      conn.emit(info(['f.txt', 2]))
+      await waitFor(() => expect(conn.ofType('Start')).toHaveLength(1))
+      conn.emit(chunk('f.txt', 0, 'ab', true))
+      await waitFor(() => expect(conn.ofType('Done')).toHaveLength(1))
+      expect(conn.closed).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await result).toEqual([join(dir, 'f.txt')])
+      expect(conn.closed).toBe(true)
+    } finally {
+      vi.useRealTimers()
     }
   })
 
