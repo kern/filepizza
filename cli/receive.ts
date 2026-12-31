@@ -48,6 +48,10 @@ export type ReceiveOptions = {
 
 type Planned = { fileName: string; size: number; destination: string }
 
+// How long to wait for the sender to close the connection once it has been told
+// that everything arrived.
+const DONE_TIMEOUT_MS = 5000
+
 async function exists(path: string): Promise<boolean> {
   try {
     await stat(path)
@@ -106,9 +110,18 @@ export function receiveFiles(
             .then(() => session.start(openFile))
             .then(() => {
               settled = true
+              // Closing now could lose Done, and a `send --once` that never
+              // gets it keeps running. The sender closes the connection when it
+              // does; don't wait forever, as it may be gone.
+              const finish = () => {
+                clearTimeout(timer)
+                conn.off('close', finish)
+                session.dispose()
+                resolvePromise(written)
+              }
+              const timer = setTimeout(finish, DONE_TIMEOUT_MS)
+              conn.on('close', finish)
               session.done()
-              session.dispose()
-              resolvePromise(written)
             })
             .catch(fail)
         },
