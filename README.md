@@ -59,7 +59,7 @@ $ ./dist/filepizza receive https://file.pizza/download/abcd1234
 
 The Docker image includes it as well, at `/usr/local/bin/filepizza`: `docker exec <container> filepizza send --server http://localhost:3000 file` (inside the container, the server is on port 3000).
 
-Like the website, it needs the sender to stay online while the transfer runs, and the files go directly between the two machines. Executables for Linux (x64, arm64), macOS (Apple silicon and Intel) and Windows (x64) are attached to each [GitHub release](https://github.com/kern/filepizza/releases) with a `SHA256SUMS` file; unpack one and run it (they aren't code signed, so macOS may ask you to allow a download from a browser: `xattr -d com.apple.quarantine filepizza`). Building it yourself produces an executable for the machine that builds it, because its WebRTC library ships a native addon for each platform. Releases are made by pushing a tag that matches the version in `package.json` (`git tag v2.1.0 && git push origin v2.1.0`). During development, `pnpm cli send ...` runs it without compiling.
+Like the website, it needs the sender to stay online while the transfer runs, and the files go directly between the two machines. Executables for Linux (x64, arm64), macOS (Apple silicon and Intel) and Windows (x64) are attached to each [GitHub release](https://github.com/kern/filepizza/releases) with a `SHA256SUMS` file; unpack one and run it (they aren't code signed, so macOS may ask you to allow a download from a browser: `xattr -d com.apple.quarantine filepizza`). Building it yourself produces an executable for the machine that builds it, because its WebRTC library ships a native addon for each platform. Releases are made by running the [release workflow](https://github.com/kern/filepizza/actions/workflows/release.yml), which can raise the version first, or by pushing a tag that matches the version in `package.json` (`git tag v2.1.0 && git push origin v2.1.0`). During development, `pnpm cli send ...` runs it without compiling.
 
 ### Security notes
 
@@ -133,6 +133,8 @@ The server can be customized with the following environment variables:
 ## Self-hosting
 
 `docker-compose.production.yml` runs FilePizza with Redis and a coturn TURN server. Out of the box it works when visitors reach FilePizza at the same address as coturn. The server hands the ICE and signalling settings to each visitor's browser, so anything that points at "localhost" would point at the visitor's own computer.
+
+`scripts/pull-and-run.sh` starts it from the published image and stays running to keep it up to date: once an hour (`POLL_INTERVAL`, in seconds) it checks for a new commit on `main`, and when that commit's tests have passed and its image is published, it restarts the server with that image. The checks need passwordless `sudo`.
 
 1. **Open the TURN ports** on your firewall: `3478` (TCP and UDP), `5349` (TCP and UDP) and the relay range `60000-60128` (UDP).
 

@@ -1,5 +1,8 @@
 name: tests
-on: [push]
+on:
+  push:
+  # release.yml starts it for the version commit it pushes
+  workflow_dispatch:
 jobs:
   tests:
     runs-on: ubuntu-26.04
