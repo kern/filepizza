@@ -67,8 +67,8 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
       '@webrtc-node/webrtc':
-        specifier: ^1.1.1
-        version: 1.1.1
+        specifier: ^1.1.3
+        version: 1.1.3
       express:
         specifier: ^5.3.0
         version: 5.3.0
@@ -1074,60 +1074,60 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@webrtc-node/webrtc-darwin-arm64@1.1.1':
-    resolution: {integrity: sha512-ZxN6dUJjvQkxmucq1XNI9N0lnpgXQKQyR5EbowN0fGvYFi4XkCfAsqwyJ35T1oz+0HvmrMRB2cRplFJOGOtBiQ==}
+  '@webrtc-node/webrtc-darwin-arm64@1.1.3':
+    resolution: {integrity: sha512-aKQv6WyPciLnlwD04giO0QkxpBR/JWPTp2t143qbm6zxdFOQpNagjt9qRV09DulA/nSm6ryhYK5YB0GQuDDR4A==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [darwin]
 
-  '@webrtc-node/webrtc-darwin-x64@1.1.1':
-    resolution: {integrity: sha512-q8nvJa/fc3u/YBg/QMYnQA0h0EgvZExiVGv27KfzyhhaQ51MhlXnKMUESTdDZE0KqaojcdjV9CGWdhh3mOuSfg==}
+  '@webrtc-node/webrtc-darwin-x64@1.1.3':
+    resolution: {integrity: sha512-N/i3hZ/9dtXSjD5eSoX7osrRi2rbidepfALLK2hZo8VbhPaeX+75WjUSIM46LbJJuMHnW5jKSN/BoXMHBh60GA==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [darwin]
 
-  '@webrtc-node/webrtc-linux-arm64-glibc@1.1.1':
-    resolution: {integrity: sha512-poLJrYJO+m/N2TkU0AsWA5FXip6HxlfaKzGUAGhk1pPz7TC7al76WhmqcFlhQGN81lUP7pOf6vTTmGF2C9nfYw==}
+  '@webrtc-node/webrtc-linux-arm64-glibc@1.1.3':
+    resolution: {integrity: sha512-/EKE2jqWsdRMUr/tiWlIkyOPO3hVLNpPZ1n6WqjCh4ao6Tpw9e6rYTBwjnEvXIv1UEdVfoPgMKfH1vS2rvj2bw==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@webrtc-node/webrtc-linux-arm64-musl@1.1.1':
-    resolution: {integrity: sha512-TXgXYe9UpEGa7L/ibp2t9H69ZecWnF1/nDtfyTMQSKv9tCA2fKZ56SiDGjMFh3MC70a+aNdlyFj6oJL9FnjNcA==}
+  '@webrtc-node/webrtc-linux-arm64-musl@1.1.3':
+    resolution: {integrity: sha512-Z3qso4tlypjNl5DVT9ZuaeGz6DaPYFDFLspb93bFc5p6AZi8kXjidl7quYgyOhxfsnhR/RT5eanXgIsQYauWXQ==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@webrtc-node/webrtc-linux-x64-glibc@1.1.1':
-    resolution: {integrity: sha512-DIYGnCceEtPBhsjvn5oFCoZ8zSLCQvGIm/0HW1HypXnkXlqVB6CFfSTNnvIkbeKsJUhIdCdkoWBAJU1SvXQXgw==}
+  '@webrtc-node/webrtc-linux-x64-glibc@1.1.3':
+    resolution: {integrity: sha512-LHSUYsXxUaj7IVfGsuzPzD9YVT5YbHX1lMJJulO07bF3nHAe+Z4KU99dDD0PlZLj2RY0Rd0dHP2GaFvUmdqwCQ==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@webrtc-node/webrtc-linux-x64-musl@1.1.1':
-    resolution: {integrity: sha512-l/b9/Zbh59EKs7lgtO4KWILZK8y9fbf++5dHRmRYzrwgdp/3VvgNLzSUJkNKen/G/+s1vVOdVrEEdmurVUmkqA==}
+  '@webrtc-node/webrtc-linux-x64-musl@1.1.3':
+    resolution: {integrity: sha512-r3+vF9kxRgJwM1H2odFviIVYp0M5Rf3H29X0CcG+3rONrHMo7JT7gCCy6Qra4xLpI7JgVRKx0tJ7/ej8NRw6KA==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@webrtc-node/webrtc-win32-arm64@1.1.1':
-    resolution: {integrity: sha512-DKLN8wVdNrEt4ePmXtSyoXMU8RQiZnUbRiPgh8MrP638nBootYUvD+hxZXv2YC5OY+plklFZ2Q/Fdmn63l/99w==}
+  '@webrtc-node/webrtc-win32-arm64@1.1.3':
+    resolution: {integrity: sha512-FXSxYVg0eiz0FKO5OZie8mk3uiBy0wRGZtGKU00Xj3kbxqQrpgcV/RHdwRrgfmnCJvOrTvdwn0IBTYmDaLJBCg==}
     engines: {node: '>=20'}
     cpu: [arm64]
     os: [win32]
 
-  '@webrtc-node/webrtc-win32-x64@1.1.1':
-    resolution: {integrity: sha512-DQC3noQD8A6fjG4Mhg09cuSwiM5JxUybMcodhtpb80slRrnu0n0L6JfBjR1tBAieMOiGXNQdemD11AlOSik4Uw==}
+  '@webrtc-node/webrtc-win32-x64@1.1.3':
+    resolution: {integrity: sha512-sjlyW5b7a50g1zHtDxMvCMxEyIfAoByRBmrYnpySTdRuJ9eAemoxxl1s5p5ub4IwyAN/X8wqpDyS+T5A0q5v5A==}
     engines: {node: '>=20'}
     cpu: [x64]
     os: [win32]
 
-  '@webrtc-node/webrtc@1.1.1':
-    resolution: {integrity: sha512-o7IjtisVzFEj/etUJTWFM3SAEZA3B7PgBWJy7VklB85wggQkEACdUniAzUTbc3tWSWfAMQkk2hKds8rBRoKCuw==}
+  '@webrtc-node/webrtc@1.1.3':
+    resolution: {integrity: sha512-z0TTOULHoX4GhBxV1ZEmi3OsgK/kVHHtLfgbNjAbk4tfJ/VhMn4jvSI4uPsbD2iaztKXmin3r7siUzuyJTytbQ==}
     engines: {node: '>=20'}
 
   accepts@1.3.8:
@@ -3232,42 +3232,42 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@webrtc-node/webrtc-darwin-arm64@1.1.1':
+  '@webrtc-node/webrtc-darwin-arm64@1.1.3':
     optional: true
 
-  '@webrtc-node/webrtc-darwin-x64@1.1.1':
+  '@webrtc-node/webrtc-darwin-x64@1.1.3':
     optional: true
 
-  '@webrtc-node/webrtc-linux-arm64-glibc@1.1.1':
+  '@webrtc-node/webrtc-linux-arm64-glibc@1.1.3':
     optional: true
 
-  '@webrtc-node/webrtc-linux-arm64-musl@1.1.1':
+  '@webrtc-node/webrtc-linux-arm64-musl@1.1.3':
     optional: true
 
-  '@webrtc-node/webrtc-linux-x64-glibc@1.1.1':
+  '@webrtc-node/webrtc-linux-x64-glibc@1.1.3':
     optional: true
 
-  '@webrtc-node/webrtc-linux-x64-musl@1.1.1':
+  '@webrtc-node/webrtc-linux-x64-musl@1.1.3':
     optional: true
 
-  '@webrtc-node/webrtc-win32-arm64@1.1.1':
+  '@webrtc-node/webrtc-win32-arm64@1.1.3':
     optional: true
 
-  '@webrtc-node/webrtc-win32-x64@1.1.1':
+  '@webrtc-node/webrtc-win32-x64@1.1.3':
     optional: true
 
-  '@webrtc-node/webrtc@1.1.1':
+  '@webrtc-node/webrtc@1.1.3':
     dependencies:
       detect-libc: 2.1.2
     optionalDependencies:
-      '@webrtc-node/webrtc-darwin-arm64': 1.1.1
-      '@webrtc-node/webrtc-darwin-x64': 1.1.1
-      '@webrtc-node/webrtc-linux-arm64-glibc': 1.1.1
-      '@webrtc-node/webrtc-linux-arm64-musl': 1.1.1
-      '@webrtc-node/webrtc-linux-x64-glibc': 1.1.1
-      '@webrtc-node/webrtc-linux-x64-musl': 1.1.1
-      '@webrtc-node/webrtc-win32-arm64': 1.1.1
-      '@webrtc-node/webrtc-win32-x64': 1.1.1
+      '@webrtc-node/webrtc-darwin-arm64': 1.1.3
+      '@webrtc-node/webrtc-darwin-x64': 1.1.3
+      '@webrtc-node/webrtc-linux-arm64-glibc': 1.1.3
+      '@webrtc-node/webrtc-linux-arm64-musl': 1.1.3
+      '@webrtc-node/webrtc-linux-x64-glibc': 1.1.3
+      '@webrtc-node/webrtc-linux-x64-musl': 1.1.3
+      '@webrtc-node/webrtc-win32-arm64': 1.1.3
+      '@webrtc-node/webrtc-win32-x64': 1.1.3
 
   accepts@1.3.8:
     dependencies:
