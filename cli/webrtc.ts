@@ -1,7 +1,5 @@
-// PeerJS expects the browser's WebRTC classes as globals. Bun has none, so
-// install node-datachannel's implementation of them. Import this before
-// 'peerjs'.
-import * as webrtc from 'node-datachannel/polyfill'
+// Install the WebRTC classes before PeerJS checks for browser support.
+import * as webrtc from '@webrtc-node/webrtc'
 
 Object.assign(globalThis, {
   RTCPeerConnection: webrtc.RTCPeerConnection,
